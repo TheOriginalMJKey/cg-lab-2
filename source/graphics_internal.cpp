@@ -25,6 +25,7 @@ namespace graphics::internal {
 
 namespace {
 
+vkb::Instance instance;
 VkInstance vk_instance;
 uint32_t vk_api_version;
 VkSurfaceKHR vk_surface;
@@ -389,13 +390,19 @@ Context context;
 bool initialize(GLFWwindow* const window) {
 	vkb::InstanceBuilder ib;
 
-	auto ibr = ib.require_api_version(VK_MAKE_VERSION(1, 1, 0))
+	constexpr uint32_t apiVersion = VK_API_VERSION_1_1;
+	auto ibr = ib.require_api_version(apiVersion)
 				 .request_validation_layers()
+				 .use_default_debug_messenger()
 				 .build();
 
-	auto vkb_instance = ibr.value();
-	vk_instance = vkb_instance.instance;
-	vk_api_version = vkb_instance.api_version;
+	if (!ibr) {
+		std::cerr << ibr.error().message() << '\n';
+		return false;
+	}
+	instance = ibr.value();
+	vk_instance = instance.instance;
+	vk_api_version = apiVersion;
 
 	if (glfwCreateWindowSurface(vk_instance, window, nullptr, &vk_surface) != VK_SUCCESS) {
 		const char *message = nullptr;
@@ -404,7 +411,7 @@ bool initialize(GLFWwindow* const window) {
 		return false;
 	}
 
-	vkb::PhysicalDeviceSelector pds(vkb_instance, vk_surface);
+	vkb::PhysicalDeviceSelector pds(instance, vk_surface);
 
 	auto pds_result = pds.prefer_gpu_device_type(vkb::PreferredDeviceType::discrete)
 						 .require_present()
@@ -705,7 +712,7 @@ void shutdown() {
 	vkDestroyDevice(context.device, nullptr);
 
 	vkDestroySurfaceKHR(vk_instance, vk_surface, nullptr);
-	vkDestroyInstance(vk_instance, nullptr);
+	vkb::destroy_instance(instance);
 }
 
 void resize(uint32_t width, uint32_t height) {

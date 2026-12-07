@@ -33,7 +33,7 @@ FetchContent_Declare(
 FetchContent_Declare(
 	vk-bootstrap
 	GIT_REPOSITORY https://github.com/charles-lunarg/vk-bootstrap.git
-	GIT_TAG v1.4.321
+	GIT_TAG v1.3.275
 )
 
 FetchContent_Declare(
@@ -49,6 +49,7 @@ FetchContent_Declare(
 )
 
 find_package(Vulkan REQUIRED)
+find_package(glm CONFIG REQUIRED)
 
 set(GLFW_LIBRARY_TYPE STATIC)
 set(GLFW_BUILD_EXAMPLES OFF)
@@ -65,6 +66,7 @@ FetchContent_MakeAvailable(
 target_link_libraries(${PROJECT_NAME} PRIVATE
 	glfw
 	Vulkan::Vulkan
+	glm::glm
 	vk-bootstrap::vk-bootstrap
 	GPUOpen::VulkanMemoryAllocator
 )
@@ -80,32 +82,19 @@ target_sources(${PROJECT_NAME} PRIVATE
 	${imgui_SOURCE_DIR}/imgui_demo.cpp
 )
 
-# Compile shaders
-find_program(GLSLC_FOUND glslc)
-if(GLSLC_FOUND)
-	set(_SHADER_BINARIES)
-
-	macro(compile_shader SHADER_FILE)
-		set(SHADER_SOURCE ${CMAKE_SOURCE_DIR}/shaders/${SHADER_FILE})
-		set(SHADER_BINARY ${SHADER_FILE}.spv)
-		set(SHADER_BINARY_PATH ${CMAKE_SOURCE_DIR}/shaders/${SHADER_BINARY})
-
-		add_custom_command(
-			OUTPUT ${SHADER_BINARY_PATH}
-			COMMAND glslc ${SHADER_SOURCE} -o ${SHADER_BINARY_PATH}
-			DEPENDS ${SHADER_SOURCE}
-			COMMENT "Compiling ${SHADER_FILE} shader"
-		)
-
-		list(APPEND _SHADER_BINARIES ${SHADER_BINARY_PATH})
-	endmacro()
-
-	# To compile shader file, use compile_shader function with a file name
-	# of a shader inside shaders directory. See example below:
-
-	# compile_shader(example.vert)
-	# compile_shader(example.frag)
-
-	add_custom_target(shaders DEPENDS ${_SHADER_BINARIES})
-	add_dependencies(${PROJECT_NAME} shaders)
-endif()
+find_program(GLSLC glslc REQUIRED)
+set(SHADER_DIR "${CMAKE_CURRENT_BINARY_DIR}/shaders")
+foreach(shader sphere.vert sphere.frag marker.vert marker.frag)
+    add_custom_command(
+        OUTPUT "${SHADER_DIR}/${shader}.spv"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${SHADER_DIR}"
+        COMMAND "${GLSLC}" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${shader}"
+                -o "${SHADER_DIR}/${shader}.spv"
+        DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${shader}"
+        VERBATIM
+    )
+    list(APPEND SHADER_BINARIES "${SHADER_DIR}/${shader}.spv")
+endforeach()
+add_custom_target(shaders DEPENDS ${SHADER_BINARIES})
+add_dependencies(${PROJECT_NAME} shaders)
+target_compile_definitions(${PROJECT_NAME} PRIVATE GLFW_INCLUDE_NONE LAB_SHADER_DIR="${SHADER_DIR}")
